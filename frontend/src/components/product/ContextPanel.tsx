@@ -80,6 +80,7 @@ export function ContextPanel({
   togglingLink,
   onSaveExtraInstructions,
   savingInstructions,
+  readOnly,
 }: {
   selected: Section | null;
   sectionsById: Map<string, Section>;
@@ -90,6 +91,7 @@ export function ContextPanel({
   togglingLink: number | null;
   onSaveExtraInstructions: (sectionId: string, text: string) => void;
   savingInstructions: boolean;
+  readOnly: boolean;
 }) {
   const [tab, setTab] = useState<Tab>("section");
   const [showAllLinks, setShowAllLinks] = useState(false);
@@ -253,7 +255,7 @@ export function ContextPanel({
                               </button>
                               <div className="context-link__side">
                                 <Chip tone={kindTone(link.kind)}>{link.kind}</Chip>
-                                <button
+                                                {!readOnly && <button
                                   type="button"
                                   className={`switch ${link.enabled ? "is-on" : ""}`.trim()}
                                   aria-label={link.enabled ? "Exclude link" : "Include link"}
@@ -262,7 +264,7 @@ export function ContextPanel({
                                   onClick={() => onToggleLink(link, !link.enabled)}
                                 >
                                   <span />
-                                </button>
+                                </button>}
                               </div>
                             </div>
                             {expanded && (
@@ -384,10 +386,11 @@ export function ContextPanel({
                   <textarea
                     className="input input--area"
                     value={extraInstructions}
+                    readOnly={readOnly}
                     onChange={(event) => setExtraInstructions(event.target.value)}
                     placeholder="Add constraints, edge cases, wording preferences..."
                   />
-                  <div className="extra-instructions__foot">
+                  {!readOnly && <div className="extra-instructions__foot">
                     <span className="muted-small">
                       Saved with this section and appended to its prompt at generation.
                     </span>
@@ -404,7 +407,7 @@ export function ContextPanel({
                     >
                       Save instructions
                     </Button>
-                  </div>
+                  </div>}
                 </div>
               </div>
             )}

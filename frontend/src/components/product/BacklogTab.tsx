@@ -10,6 +10,7 @@ import type {
   StoryNode,
 } from "../../api/client";
 import { api } from "../../api/client";
+import { useAuth } from "../../auth/AuthContext";
 import { errorMessage } from "../../lib/errors";
 import { confidenceMeta, itemStatusMeta } from "../../lib/status";
 import { Button } from "../Button";
@@ -66,6 +67,7 @@ export function BacklogTab({
   error?: unknown;
   onRefresh: () => void;
 }) {
+  const { canManage } = useAuth();
   const reduced = useReducedMotion();
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -238,7 +240,7 @@ export function BacklogTab({
           <Chip tone="outline">
             {approvedCount}/{allStories.length} approved
           </Chip>
-          <div className="export-menu">
+          {canManage && <div className="export-menu">
             <Button
               variant="secondary"
               size="sm"
@@ -280,8 +282,8 @@ export function BacklogTab({
                 </motion.div>
               )}
             </AnimatePresence>
-          </div>
-          <Button
+          </div>}
+          {canManage && <Button
             variant="primary"
             size="sm"
             icon={<CheckCircle size={14} />}
@@ -290,7 +292,7 @@ export function BacklogTab({
             disabled={!allStories.length}
           >
             Approve all
-          </Button>
+          </Button>}
         </div>
       </div>
 
@@ -410,6 +412,7 @@ export function BacklogTab({
         onSave={(title, body) => saveMutation.mutate({ title, body })}
         onDecide={(status, title, body) => decideMutation.mutate({ status, title, body })}
         onRegenerate={(instruction) => regenerateMutation.mutate(instruction)}
+        readOnly={!canManage}
       />
     </div>
   );

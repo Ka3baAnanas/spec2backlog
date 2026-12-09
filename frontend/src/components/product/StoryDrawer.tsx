@@ -32,6 +32,7 @@ export function StoryDrawer({
   onSave,
   onDecide,
   onRegenerate,
+  readOnly,
 }: {
   story: StoryNode | null;
   sourceSection?: Section;
@@ -44,6 +45,7 @@ export function StoryDrawer({
   onSave: (title: string, body: Record<string, unknown>) => void;
   onDecide: (status: ItemStatus, title: string, body: Record<string, unknown>) => void;
   onRegenerate: (instruction: string) => void;
+  readOnly: boolean;
 }) {
   const reduced = useReducedMotion();
   const [title, setTitle] = useState("");
@@ -290,7 +292,7 @@ export function StoryDrawer({
                 <div className="drawer-form">
                   <label className="field">
                     <span>Title</span>
-                    <input className="input" value={title} onChange={(event) => setTitle(event.target.value)} />
+                    <input className="input" value={title} readOnly={readOnly} onChange={(event) => setTitle(event.target.value)} />
                   </label>
                   <div className="drawer-form__row">
                     <label className="field">
@@ -298,6 +300,7 @@ export function StoryDrawer({
                       <select
                         className="input"
                         value={priority}
+                        disabled={readOnly}
                         onChange={(event) => setPriority(event.target.value)}
                       >
                         {PRIORITIES.map((entry) => (
@@ -316,21 +319,22 @@ export function StoryDrawer({
                   </div>
                   <label className="field">
                     <span>As a</span>
-                    <input className="input" value={asA} onChange={(event) => setAsA(event.target.value)} />
+                    <input className="input" value={asA} readOnly={readOnly} onChange={(event) => setAsA(event.target.value)} />
                   </label>
                   <label className="field">
                     <span>I want</span>
-                    <textarea className="input input--area" value={iWant} onChange={(event) => setIWant(event.target.value)} />
+                    <textarea className="input input--area" value={iWant} readOnly={readOnly} onChange={(event) => setIWant(event.target.value)} />
                   </label>
                   <label className="field">
                     <span>So that</span>
-                    <textarea className="input input--area" value={soThat} onChange={(event) => setSoThat(event.target.value)} />
+                    <textarea className="input input--area" value={soThat} readOnly={readOnly} onChange={(event) => setSoThat(event.target.value)} />
                   </label>
                   <label className="field">
                     <span>Acceptance criteria (one per line)</span>
                     <textarea
                       className="input input--area input--tall"
                       value={criteria}
+                      readOnly={readOnly}
                       onChange={(event) => setCriteria(event.target.value)}
                     />
                   </label>
@@ -372,7 +376,7 @@ export function StoryDrawer({
                 )}
               </section>
 
-              <section className="drawer-section">
+              {!readOnly && <section className="drawer-section">
                 <h3>Regenerate with instruction</h3>
                 <textarea
                   className="input input--area"
@@ -392,32 +396,34 @@ export function StoryDrawer({
                     Regenerate
                   </Button>
                 </div>
-              </section>
+              </section>}
             </div>
 
-            <div className="drawer__foot">
-              <Button variant="secondary" loading={busy} onClick={() => onSave(title, body)}>
-                Save changes
-              </Button>
-              <div className="drawer__decisions">
-                <Button
-                  variant="danger"
-                  icon={<XCircle size={14} />}
-                  loading={busy}
-                  onClick={() => onDecide("rejected", title, body)}
-                >
-                  Reject
+            {!readOnly && (
+              <div className="drawer__foot">
+                <Button variant="secondary" loading={busy} onClick={() => onSave(title, body)}>
+                  Save changes
                 </Button>
-                <Button
-                  variant="primary"
-                  icon={<CheckCircle size={14} />}
-                  loading={busy}
-                  onClick={() => onDecide("approved", title, body)}
-                >
-                  Approve
-                </Button>
+                <div className="drawer__decisions">
+                  <Button
+                    variant="danger"
+                    icon={<XCircle size={14} />}
+                    loading={busy}
+                    onClick={() => onDecide("rejected", title, body)}
+                  >
+                    Reject
+                  </Button>
+                  <Button
+                    variant="primary"
+                    icon={<CheckCircle size={14} />}
+                    loading={busy}
+                    onClick={() => onDecide("approved", title, body)}
+                  >
+                    Approve
+                  </Button>
+                </div>
               </div>
-            </div>
+            )}
           </motion.aside>
         </motion.div>
       )}

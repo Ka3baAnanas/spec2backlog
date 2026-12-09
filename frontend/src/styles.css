@@ -1104,18 +1104,19 @@ a.btn:active {
 
 .project-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
 
 .project-card {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 20px;
+  gap: 13px;
+  height: 100%;
+  min-height: 320px;
+  padding: 22px;
   text-decoration: none;
   color: inherit;
-  min-height: 172px;
 }
 
 .project-card__top {
@@ -1126,9 +1127,9 @@ a.btn:active {
 }
 
 .project-card__mark {
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
   background: var(--ey-grey);
   color: var(--ey-yellow);
   display: inline-flex;
@@ -1138,14 +1139,15 @@ a.btn:active {
 }
 
 .project-card__title {
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  line-height: 1.35;
+  font-size: 17px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.4;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 .project-card__meta {
@@ -1173,7 +1175,7 @@ a.btn:active {
 }
 
 .mini-progress {
-  height: 5px;
+  height: 7px;
   border-radius: 999px;
   background: var(--bg-subtle);
   overflow: hidden;
@@ -1183,6 +1185,25 @@ a.btn:active {
   height: 100%;
   border-radius: 999px;
   background: var(--ey-yellow);
+}
+
+.project-card__checklist {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.project-card__checklist svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--text-soft);
+}
+
+.project-card__checklist span {
+  min-width: 0;
 }
 
 .projects-empty {
@@ -2354,7 +2375,7 @@ a.btn:active {
   }
 
   .project-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .workspace-grid {

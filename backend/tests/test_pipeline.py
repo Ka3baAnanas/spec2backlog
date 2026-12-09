@@ -10,9 +10,10 @@ from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 from sqlalchemy import func, select
 
+from app.core.auth import hash_password
 from app.core.config import settings
 from app.core.db import SessionLocal
-from app.domain.models import BacklogItem, GenerationTrace, Project, Question
+from app.domain.models import BacklogItem, GenerationTrace, Project, Question, User
 from app.main import app
 from app.modules.generation import service as generation_service
 from app.modules.generation.consolidator import _collect_questions
@@ -30,6 +31,27 @@ from app.providers.llm.gemini import GeminiLLM
 
 SAMPLE = Path(__file__).resolve().parents[2] / "samples" / "exemple_specifications.docx"
 client = TestClient(app)
+OWNER_EMAIL = "owner@example.test"
+OWNER_PASSWORD = "test-owner-password-123"
+
+
+@pytest.fixture(scope="session", autouse=True)
+def authenticate_owner():
+    with SessionLocal() as db:
+        db.add(
+            User(
+                email=OWNER_EMAIL,
+                name="Main Owner",
+                password_hash=hash_password(OWNER_PASSWORD),
+                role="product_owner",
+            )
+        )
+        db.commit()
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"email": OWNER_EMAIL, "password": OWNER_PASSWORD, "role": "product_owner"},
+    )
+    assert response.status_code == 200, response.text
 
 
 def _upload(name: str = "demo") -> str:
@@ -67,6 +89,163 @@ def _approve_and_generate(pid: str) -> dict:
     response = client.post(f"/api/v1/projects/{pid}/pipeline/generate")
     assert response.status_code == 200, response.text
     return _wait(pid)
+
+
+def test_registration_persists_account_and_starts_session():
+    signup_client = TestClient(app)
+    response = signup_client.post(
+        "/api/v1/auth/register",
+        json={
+            "name": "New Product Owner",
+            "email": "new-owner@example.test",
+            "password": "new-owner-password-123",
+            "role": "product_owner",
+        },
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["role"] == "product_owner"
+    assert response.json()["name"] == "New Product Owner"
+    assert signup_client.get("/api/v1/auth/me").json() == response.json()
+    assert signup_client.get("/api/v1/projects").json() == []
+
+    duplicate = TestClient(app).post(
+        "/api/v1/auth/register",
+        json={
+            "name": "Duplicate Owner",
+            "email": "NEW-OWNER@example.test",
+            "password": "another-owner-password-123",
+            "role": "product_owner",
+        },
+    )
+    assert duplicate.status_code == 409
+
+    developer_client = TestClient(app)
+    developer_signup = developer_client.post(
+        "/api/v1/auth/register",
+        json={
+            "name": "Self-registered Developer",
+            "email": "self-developer@example.test",
+            "password": "pass1234",
+            "role": "developer",
+        },
+    )
+    assert developer_signup.status_code == 201, developer_signup.text
+    assert developer_signup.json()["role"] == "developer"
+    assert developer_client.get("/api/v1/projects").json() == []
+    too_short = TestClient(app).post(
+        "/api/v1/auth/register",
+        json={
+            "name": "Short Password",
+            "email": "short-password@example.test",
+            "password": "pass123",
+            "role": "developer",
+        },
+    )
+    assert too_short.status_code == 422
+
+
+def test_authentication_and_developer_project_access():
+    anonymous = TestClient(app)
+    assert anonymous.get("/api/v1/auth/me").status_code == 401
+    assert anonymous.get("/api/v1/projects").status_code == 401
+
+    developer_signup_client = TestClient(app)
+    created = developer_signup_client.post(
+        "/api/v1/auth/register",
+        json={
+            "name": "Demo Developer",
+            "email": "developer@example.test",
+            "password": "test-developer-password-123",
+            "role": "developer",
+        },
+    )
+    assert created.status_code == 201, created.text
+    developer = created.json()
+    assert developer["role"] == "developer"
+
+    owner_id = client.get("/api/v1/auth/me").json()["id"]
+    with SessionLocal() as db:
+        other_owner = User(
+            email="second-owner@example.test",
+            name="Second Owner",
+            password_hash=hash_password("test-second-owner-password-123"),
+            role="product_owner",
+        )
+        db.add(other_owner)
+        db.flush()
+        assigned = Project(name="Assigned project", owner_id=owner_id)
+        unassigned = Project(name="Unassigned project", owner_id=owner_id)
+        other_owner_project = Project(name="Other owner's project", owner_id=other_owner.id)
+        db.add_all([assigned, unassigned])
+        db.add(other_owner_project)
+        db.commit()
+        assigned_id = assigned.id
+        unassigned_id = unassigned.id
+        other_owner_project_id = other_owner_project.id
+
+    assignment = client.put(
+        f"/api/v1/projects/{assigned_id}/developers",
+        json={"developer_ids": [developer["id"]]},
+    )
+    assert assignment.status_code == 200, assignment.text
+    assert [user["id"] for user in assignment.json()] == [developer["id"]]
+
+    developer_client = TestClient(app)
+    login = developer_client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "DEVELOPER@example.test",
+            "password": "test-developer-password-123",
+            "role": "developer",
+        },
+    )
+    assert login.status_code == 200, login.text
+    assert login.json()["role"] == "developer"
+
+    visible = developer_client.get("/api/v1/projects")
+    assert visible.status_code == 200, visible.text
+    assert [project["id"] for project in visible.json()] == [assigned_id]
+    assert developer_client.get(f"/api/v1/projects/{assigned_id}").status_code == 200
+    assert developer_client.get(f"/api/v1/projects/{unassigned_id}").status_code == 404
+    assert developer_client.get("/api/v1/users").status_code == 403
+    assert developer_client.post(
+        f"/api/v1/projects/{assigned_id}/pipeline/approve-context"
+    ).status_code == 403
+    role_mismatch = developer_client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "DEVELOPER@example.test",
+            "password": "test-developer-password-123",
+            "role": "product_owner",
+        },
+    )
+    assert role_mismatch.status_code == 401
+
+    assert developer_client.post("/api/v1/auth/logout").status_code == 204
+    assert developer_client.get("/api/v1/auth/me").status_code == 401
+
+    other_owner_client = TestClient(app)
+    owner_login = other_owner_client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "second-owner@example.test",
+            "password": "test-second-owner-password-123",
+            "role": "product_owner",
+        },
+    )
+    assert owner_login.status_code == 200, owner_login.text
+    assert [project["id"] for project in other_owner_client.get("/api/v1/projects").json()] == [
+        other_owner_project_id
+    ]
+    assert client.get(f"/api/v1/projects/{other_owner_project_id}").status_code == 404
+    visible_developers = {
+        user["id"] for user in other_owner_client.get("/api/v1/users").json()
+    }
+    assert developer["id"] in visible_developers
+    assert other_owner_client.put(
+        f"/api/v1/projects/{assigned_id}/developers",
+        json={"developer_ids": [developer["id"]]},
+    ).status_code == 404
 
 
 def test_health_and_provider_flags():

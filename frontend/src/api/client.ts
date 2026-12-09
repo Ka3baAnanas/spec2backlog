@@ -1,5 +1,16 @@
 ﻿export type Checklist = { found: string[]; missing: string[] };
 
+export type UserRole = "product_owner" | "developer";
+export type AuthUser = {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  assigned_project_ids: string[];
+};
+
+export type Developer = AuthUser;
+
 export type Project = {
   id: string;
   name: string;
@@ -293,6 +304,35 @@ async function json<T>(response: Response): Promise<T> {
 const B = "/api/v1";
 
 export const api = {
+  currentUser: (): Promise<AuthUser> => fetch(`${B}/auth/me`).then((r) => json(r)),
+  login: (email: string, password: string, role: UserRole): Promise<AuthUser> =>
+    fetch(`${B}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password, role }),
+    }).then((r) => json(r)),
+  register: (
+    name: string,
+    email: string,
+    password: string,
+    role: UserRole,
+  ): Promise<AuthUser> =>
+    fetch(`${B}/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, email, password, role }),
+    }).then((r) => json(r)),
+  logout: async (): Promise<void> => {
+    const response = await fetch(`${B}/auth/logout`, { method: "POST" });
+    if (!response.ok) throw new Error(await serverError(response));
+  },
+  developers: (): Promise<Developer[]> => fetch(`${B}/users`).then((r) => json(r)),
+  setProjectDevelopers: (projectId: string, developerIds: string[]): Promise<Developer[]> =>
+    fetch(`${B}/projects/${projectId}/developers`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ developer_ids: developerIds }),
+    }).then((r) => json(r)),
   projects: (): Promise<Project[]> => fetch(`${B}/projects`).then((r) => json(r)),
   project: (id: string): Promise<Project> => fetch(`${B}/projects/${id}`).then((r) => json(r)),
   upload: (name: string, file: File): Promise<Project> => {

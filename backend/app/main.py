@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1 import (
     assistant,
+    auth_routes,
     backlog,
     context,
     document,
@@ -20,13 +21,14 @@ from app.api.v1 import settings as settings_api
 from app.core.config import settings
 from app.core.db import Base, engine
 from app.core.jobs import recover_stale_runs
-from app.core.schema import prepare_sqlite_schema
+from app.core.schema import ensure_postgres_project_owner_column, prepare_sqlite_schema
 from app.domain import models  # noqa: F401  (register tables)
 
 # Dev-only safety net: if an old local SQLite file predates the current models,
 # move it aside and recreate the tables instead of failing at runtime.
 prepare_sqlite_schema(settings.database_url)
 Base.metadata.create_all(engine)  # TODO: replace by Alembic migrations
+ensure_postgres_project_owner_column(engine)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -43,6 +45,7 @@ app.add_middleware(
 )
 
 for module in (
+    auth_routes,
     projects,
     document,
     structure,

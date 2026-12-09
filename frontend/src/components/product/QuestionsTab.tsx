@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import type { Question, Section } from "../../api/client";
 import { api } from "../../api/client";
+import { useAuth } from "../../auth/AuthContext";
 import { errorMessage } from "../../lib/errors";
 import { Button } from "../Button";
 import { Chip } from "../Chip";
@@ -18,10 +19,12 @@ function QuestionRow({
   question,
   onSave,
   saving,
+  readOnly,
 }: {
   question: Question;
   onSave: (answer: string) => void;
   saving: boolean;
+  readOnly: boolean;
 }) {
   const [answer, setAnswer] = useState(question.answer);
 
@@ -32,6 +35,7 @@ function QuestionRow({
         className="input input--area"
         placeholder="Answer for the client…"
         value={answer}
+        readOnly={readOnly}
         onChange={(event) => setAnswer(event.target.value)}
       />
       <div className="question-row__foot">
@@ -41,7 +45,7 @@ function QuestionRow({
             {question.status}
           </Chip>
         </div>
-        <Button
+        {!readOnly && <Button
           size="sm"
           variant="secondary"
           loading={saving}
@@ -49,7 +53,7 @@ function QuestionRow({
           onClick={() => onSave(answer.trim())}
         >
           Save answer
-        </Button>
+        </Button>}
       </div>
     </div>
   );
@@ -70,6 +74,7 @@ export function QuestionsTab({
   loading: boolean;
   onRefresh: () => void;
 }) {
+  const { canManage } = useAuth();
   const toast = useToast();
   const queryClient = useQueryClient();
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -174,6 +179,7 @@ export function QuestionsTab({
                     key={question.id}
                     question={question}
                     saving={savingId === question.id && saveMutation.isPending}
+                    readOnly={!canManage}
                     onSave={(answer) => saveMutation.mutate({ id: question.id, answer })}
                   />
                 ))}

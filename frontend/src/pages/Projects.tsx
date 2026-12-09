@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion, useReducedMotion } from "framer-motion";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../auth/AuthContext";
 import { api, type Project } from "../api/client";
 import { Card } from "../components/Card";
 import { Chip } from "../components/Chip";
@@ -14,6 +15,63 @@ import { staggerContainer, staggerItem } from "../lib/motion";
 import { projectStatusMeta } from "../lib/status";
 
 const STEPS = ["Document", "Structure", "Context", "Generation", "Backlog"];
+
+function stageForStatus(status: string): { title: string; description: string } {
+  switch (status) {
+    case "uploaded":
+      return {
+        title: "Read specification",
+        description: "Your file has been received and is being read.",
+      };
+    case "parsed":
+      return {
+        title: "Prepare document structure",
+        description: "Text is extracted; headings and related sections are being organized.",
+      };
+    case "structured":
+      return {
+        title: "Prepare project context",
+        description: "The document structure is ready; context links are being prepared.",
+      };
+    case "linked":
+    case "awaiting_context_approval":
+      return {
+        title: "Approve project context",
+        description: "Review the linked sections and approve context to start generation.",
+      };
+    case "generating":
+      return {
+        title: "Generate backlog",
+        description: "Requirements are being turned into user stories and test cases.",
+      };
+    case "generated":
+    case "in_review":
+      return {
+        title: "Review generated backlog",
+        description: "Check the proposed stories and tests, then approve the backlog.",
+      };
+    case "approved":
+      return {
+        title: "Backlog approved",
+        description: "Your reviewed backlog is ready to export.",
+      };
+    case "exported":
+      return {
+        title: "Backlog exported",
+        description: "Your approved backlog has been exported.",
+      };
+    case "failed":
+      return {
+        title: "Project needs attention",
+        description: "Open the project to see the error and retry the failed step.",
+      };
+    default:
+      return {
+        title: "Continue project",
+        description: "Open the project to see its current status and next step.",
+      };
+  }
+}
 
 function stepForStatus(status: string): number {
   switch (status) {
@@ -42,8 +100,14 @@ function ProjectCard({ project }: { project: Project }) {
   const status = projectStatusMeta(project.status);
   const step = stepForStatus(project.status);
   const percent = step === 0 ? 0 : Math.round((step / STEPS.length) * 100);
+  const stage = stageForStatus(project.status);
   const found = project.checklist?.found?.length ?? 0;
   const total = found + (project.checklist?.missing?.length ?? 0);
+  const contextStatus = project.context_approved
+    ? "Context approved"
+    : step === 3
+      ? "Context approval needed"
+      : "Context review not started";
 
   return (
     <motion.div variants={staggerItem}>
@@ -61,8 +125,26 @@ function ProjectCard({ project }: { project: Project }) {
           {project.name}
         </div>
 
-        <div>
-          <div className="mini-progress" aria-hidden="true">
+        <div className="project-card__stage">
+          <div className="project-card__progress-head">
+            <span className="project-card__progress-label">Current step</span>
+            <span className="project-card__step-count">
+              {step === 0 ? "Action needed" : `Step ${step} of ${STEPS.length}`}
+            </span>
+          </div>
+          <strong className="project-card__stage-title">{stage.title}</strong>
+          <p className="project-card__stage-description">{stage.description}</p>
+          <div
+            className="mini-progress project-card__progress"
+            role="progressbar"
+            aria-label="Project workflow steps completed"
+            aria-valuemin={0}
+            aria-valuemax={STEPS.length}
+            aria-valuenow={step}
+            aria-valuetext={
+              step === 0 ? "Needs attention" : `Step ${step} of ${STEPS.length}: ${STEPS[step - 1]}`
+            }
+          >
             <motion.div
               className="mini-progress__fill"
               initial={{ width: 0 }}
@@ -70,16 +152,21 @@ function ProjectCard({ project }: { project: Project }) {
               transition={{ duration: reduced ? 0 : 0.6, ease: [0.22, 1, 0.36, 1], delay: 0.08 }}
             />
           </div>
-          <div className="project-card__steps">
-            <span>{step === 0 ? "Needs attention" : `Step ${step} of 5 · ${STEPS[step - 1]}`}</span>
-            <span>{total ? `${found}/${total} sections` : "Checklist pending"}</span>
-          </div>
+        </div>
+
+        <div className="project-card__checklist">
+          <ListChecks size={15} />
+          <span>
+            {total
+              ? `${found} of ${total} expected sections found`
+              : "Document checks pending"}
+          </span>
         </div>
 
         <div className="project-card__meta">
-          <span>{project.context_approved ? "Context approved" : "Traceability workspace"}</span>
+          <span>{contextStatus}</span>
           <span className="project-card__link">
-            Open <ArrowRight size={13} />
+            View project <ArrowRight size={13} />
           </span>
         </div>
       </Link>
@@ -88,6 +175,7 @@ function ProjectCard({ project }: { project: Project }) {
 }
 
 export default function Projects() {
+  const { canManage, previewRole, user } = useAuth();
   const reduced = useReducedMotion();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -129,6 +217,7 @@ export default function Projects() {
   }, [projects]);
 
   const handleFile = (file: File) => {
+    if (!canManage) return;
     if (!/\.(docx|pdf)$/i.test(file.name)) {
       toast({
         tone: "error",
@@ -179,13 +268,25 @@ export default function Projects() {
       </section>
 
       <div className="container">
+        {!canManage && (
+          <div className="role-notice" role="status">
+            <ShieldCheck size={17} />
+            <span>
+              {user?.role === "product_owner"
+                ? `Previewing as ${previewRole === "developer" ? "Developer" : "Product Owner"} with read-only controls.`
+                : "Developer access is read-only. You can open projects assigned to your account."}
+            </span>
+          </div>
+        )}
         <div className="upload-wrap">
           <Card className="upload-card" pad={false}>
             <Dropzone
               onFile={handleFile}
               busy={upload.isPending}
-              disabled={upload.isPending}
+              disabled={!canManage || upload.isPending}
               busyLabel="Parsing, structuring and linking the specification…"
+              title={canManage ? undefined : "Project creation is limited to Product Owners"}
+              hint={canManage ? undefined : "Assigned projects are listed below"}
             />
             <div className="upload-card__side">
               <div>
@@ -193,9 +294,11 @@ export default function Projects() {
                   <span className="eyebrow__dot" aria-hidden="true" />
                   New analysis
                 </div>
-                <h2>Drop a specification to begin</h2>
+                <h2>{canManage ? "Drop a specification to begin" : "Projects assigned to you"}</h2>
                 <p style={{ marginTop: 8 }}>
-                  Steps 1–3 run automatically. You approve the context before anything is generated.
+                  {canManage
+                    ? "Steps 1–3 run automatically. You approve the context before anything is generated."
+                    : "A Product Owner chooses which project backlogs you can view."}
                 </p>
               </div>
 
@@ -208,7 +311,7 @@ export default function Projects() {
                   onChange={(event) => setProjectName(event.target.value)}
                   placeholder="e.g. Payments, SEPA transfer"
                   maxLength={120}
-                  disabled={upload.isPending}
+                  disabled={!canManage || upload.isPending}
                 />
               </div>
 

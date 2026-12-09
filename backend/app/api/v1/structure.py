@@ -3,6 +3,12 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.v1.projects import get_project
+from app.core.auth import (
+    require_owned_link,
+    require_owned_project,
+    require_owned_section,
+    require_project_access,
+)
 from app.core.db import get_db
 from app.domain.enums import LinkKind, SectionRole
 from app.domain.models import Document, Link, Section
@@ -19,7 +25,11 @@ from app.domain.schemas import (
 router = APIRouter(prefix="/api/v1", tags=["structure"])
 
 
-@router.get("/projects/{project_id}/sections", response_model=list[SectionOut])
+@router.get(
+    "/projects/{project_id}/sections",
+    response_model=list[SectionOut],
+    dependencies=[Depends(require_project_access)],
+)
 def list_sections(project_id: str, db: Session = Depends(get_db)):
     get_project(db, project_id)
     return db.scalars(
@@ -27,7 +37,11 @@ def list_sections(project_id: str, db: Session = Depends(get_db)):
     ).all()
 
 
-@router.patch("/sections/{section_id}", response_model=SectionOut)
+@router.patch(
+    "/sections/{section_id}",
+    response_model=SectionOut,
+    dependencies=[Depends(require_owned_section)],
+)
 def patch_section(section_id: str, patch: SectionPatch, db: Session = Depends(get_db)):
     section = db.get(Section, section_id)
     if not section:
@@ -46,7 +60,12 @@ def patch_section(section_id: str, patch: SectionPatch, db: Session = Depends(ge
     return section
 
 
-@router.post("/projects/{project_id}/manual-context", response_model=SectionOut, status_code=201)
+@router.post(
+    "/projects/{project_id}/manual-context",
+    response_model=SectionOut,
+    status_code=201,
+    dependencies=[Depends(require_owned_project)],
+)
 def create_manual_context(
     project_id: str, payload: ManualContextCreate, db: Session = Depends(get_db)
 ):
@@ -93,7 +112,11 @@ def create_manual_context(
     return section
 
 
-@router.patch("/sections/{section_id}/manual-context", response_model=SectionOut)
+@router.patch(
+    "/sections/{section_id}/manual-context",
+    response_model=SectionOut,
+    dependencies=[Depends(require_owned_section)],
+)
 def update_manual_context(
     section_id: str, payload: ManualContextPatch, db: Session = Depends(get_db)
 ):
@@ -123,7 +146,10 @@ def update_manual_context(
     return section
 
 
-@router.delete("/sections/{section_id}/manual-context")
+@router.delete(
+    "/sections/{section_id}/manual-context",
+    dependencies=[Depends(require_owned_section)],
+)
 def delete_manual_context(section_id: str, db: Session = Depends(get_db)):
     section = db.get(Section, section_id)
     if not section or section.source != "manual":
@@ -136,7 +162,11 @@ def delete_manual_context(section_id: str, db: Session = Depends(get_db)):
     return {"deleted": True, "id": section_id}
 
 
-@router.get("/projects/{project_id}/links", response_model=list[LinkOut])
+@router.get(
+    "/projects/{project_id}/links",
+    response_model=list[LinkOut],
+    dependencies=[Depends(require_project_access)],
+)
 def list_links(
     project_id: str,
     enabled: bool | None = Query(None),
@@ -149,7 +179,11 @@ def list_links(
     return db.scalars(query).all()
 
 
-@router.post("/projects/{project_id}/links", response_model=LinkOut)
+@router.post(
+    "/projects/{project_id}/links",
+    response_model=LinkOut,
+    dependencies=[Depends(require_owned_project)],
+)
 def create_link(project_id: str, payload: LinkCreate, db: Session = Depends(get_db)):
     get_project(db, project_id)
     if payload.source_id == payload.target_id:
@@ -175,7 +209,11 @@ def create_link(project_id: str, payload: LinkCreate, db: Session = Depends(get_
     return link
 
 
-@router.patch("/links/{link_id}", response_model=LinkOut)
+@router.patch(
+    "/links/{link_id}",
+    response_model=LinkOut,
+    dependencies=[Depends(require_owned_link)],
+)
 def patch_link(link_id: int, patch: LinkPatch, db: Session = Depends(get_db)):
     link = db.get(Link, link_id)
     if not link:
@@ -191,7 +229,7 @@ def patch_link(link_id: int, patch: LinkPatch, db: Session = Depends(get_db)):
     return link
 
 
-@router.delete("/links/{link_id}")
+@router.delete("/links/{link_id}", dependencies=[Depends(require_owned_link)])
 def delete_link(link_id: int, db: Session = Depends(get_db)):
     link = db.get(Link, link_id)
     if not link:

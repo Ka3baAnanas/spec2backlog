@@ -19,6 +19,7 @@ type ItemProps = {
   onEditManual: (section: Section) => void;
   onDeleteManual: (section: Section) => void;
   deletingId: string | null;
+  readOnly: boolean;
 };
 
 function StructureItem({
@@ -32,6 +33,7 @@ function StructureItem({
   onEditManual,
   onDeleteManual,
   deletingId,
+  readOnly,
 }: ItemProps) {
   const reduced = useReducedMotion();
   const children = childrenOf(node.id);
@@ -70,25 +72,29 @@ function StructureItem({
         {node.source === "manual" ? (
           <span className="tree-row__manual">
             <Chip tone="blue">Manual</Chip>
-            <button type="button" className="tree-row__action" onClick={() => onEditManual(node)}>
-              Edit
-            </button>
-            <button
-              type="button"
-              className="tree-row__action is-danger"
-              disabled={deletingId === node.id}
-              onClick={() => {
-                if (window.confirm(`Delete manual context "${node.title}"?`)) onDeleteManual(node);
-              }}
-            >
-              Delete
-            </button>
+            {!readOnly && (
+              <>
+                <button type="button" className="tree-row__action" onClick={() => onEditManual(node)}>
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  className="tree-row__action is-danger"
+                  disabled={deletingId === node.id}
+                  onClick={() => {
+                    if (window.confirm(`Delete manual context "${node.title}"?`)) onDeleteManual(node);
+                  }}
+                >
+                  Delete
+                </button>
+              </>
+            )}
           </span>
         ) : (
           <select
             className={`role-select role-select--${meta.tone}`}
             value={node.role}
-            disabled={updating === node.id}
+            disabled={readOnly || updating === node.id}
             aria-label={`Role for ${node.title || "untitled section"}`}
             onChange={(event) => onRoleChange(node, event.target.value as SectionRole)}
           >
@@ -124,6 +130,7 @@ function StructureItem({
                 onEditManual={onEditManual}
                 onDeleteManual={onDeleteManual}
                 deletingId={deletingId}
+                readOnly={readOnly}
               />
             ))}
           </motion.ul>
@@ -140,6 +147,7 @@ export function StructureTree({
   onEditManual,
   onDeleteManual,
   deletingId,
+  readOnly,
 }: {
   sections: Section[];
   onRoleChange: (section: Section, role: SectionRole) => void;
@@ -147,6 +155,7 @@ export function StructureTree({
   onEditManual: (section: Section) => void;
   onDeleteManual: (section: Section) => void;
   deletingId: string | null;
+  readOnly: boolean;
 }) {
   const { roots, childrenOf, defaultExpanded } = useMemo(() => {
     const ids = new Set(sections.map((section) => section.id));
@@ -200,6 +209,7 @@ export function StructureTree({
           onEditManual={onEditManual}
           onDeleteManual={onDeleteManual}
           deletingId={deletingId}
+          readOnly={readOnly}
         />
       ))}
     </ul>

@@ -86,6 +86,7 @@ export function PipelineTab({
   onClearSelection,
   onSaveExtraInstructions,
   savingInstructions,
+  readOnly,
 }: {
   project: Project;
   document?: ProjectDocument;
@@ -114,6 +115,7 @@ export function PipelineTab({
   onClearSelection: () => void;
   onSaveExtraInstructions: (sectionId: string, text: string) => void;
   savingInstructions: boolean;
+  readOnly: boolean;
 }) {
   const [manualOpen, setManualOpen] = useState(false);
   const [manualEditing, setManualEditing] = useState<Section | null>(null);
@@ -221,14 +223,16 @@ export function PipelineTab({
                 <h3>Document outline</h3>
                 <p>{sections.length} sections · {roleCounts.get("requirement") ?? 0} requirement leaves</p>
               </div>
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<Plus size={14} />}
-                onClick={() => openManualContext()}
-              >
-                Add context
-              </Button>
+              {!readOnly && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<Plus size={14} />}
+                  onClick={() => openManualContext()}
+                >
+                  Add context
+                </Button>
+              )}
             </div>
             <div className="tree-card__body">
               <StructureTree
@@ -238,6 +242,7 @@ export function PipelineTab({
                 onEditManual={openManualContext}
                 onDeleteManual={onDeleteManualContext}
                 deletingId={manualDeletingId}
+                readOnly={readOnly}
               />
             </div>
           </Card>
@@ -280,6 +285,7 @@ export function PipelineTab({
               togglingLink={togglingLink}
               onSaveExtraInstructions={onSaveExtraInstructions}
               savingInstructions={savingInstructions}
+              readOnly={readOnly}
             />
           </div>
 
@@ -288,7 +294,7 @@ export function PipelineTab({
               <strong>Human checkpoint 1</strong>
               <span>Generation only starts after this approval.</span>
             </div>
-            <Button
+            {!readOnly && <Button
               variant="accent"
               size="lg"
               loading={approvingGenerating}
@@ -297,7 +303,7 @@ export function PipelineTab({
               onClick={onApproveAndGenerate}
             >
               Confirm and generate backlog
-            </Button>
+            </Button>}
           </div>
 
           <StepNav index={2} onStepSelect={onStepSelect} onOpenBacklog={onOpenBacklog} />
@@ -316,7 +322,7 @@ export function PipelineTab({
               <p>Live progress from backend run events. The full log lives in Activity.</p>
             </div>
           </div>
-          <GenerationView sections={sections} state={runState} retrying={retrying} onRetry={onRetry} />
+          <GenerationView sections={sections} state={runState} retrying={retrying} onRetry={onRetry} readOnly={readOnly} />
           <StepNav index={3} onStepSelect={onStepSelect} onOpenBacklog={onOpenBacklog} openBacklog />
         </section>
       )}
@@ -334,7 +340,7 @@ export function PipelineTab({
         </section>
       )}
 
-      {manualOpen && (
+      {manualOpen && !readOnly && (
         <div className="modal-backdrop" onClick={closeManualContext}>
           <div
             className="modal manual-modal"

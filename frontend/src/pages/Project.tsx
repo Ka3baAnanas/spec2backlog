@@ -2,6 +2,7 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
+import { useAuth } from "../auth/AuthContext";
 import { api, type Section, type SectionRole } from "../api/client";
 import { Card } from "../components/Card";
 import { Chip } from "../components/Chip";
@@ -67,6 +68,7 @@ function ProjectSkeleton() {
 }
 
 export default function Project() {
+  const auth = useAuth();
   const { id = "" } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
@@ -434,6 +436,17 @@ export default function Project() {
           </button>
         </div>
 
+        {!auth.canManage && (
+          <div className="role-notice" role="status">
+            <span className="role-notice__dot" aria-hidden="true" />
+            <span>
+              {auth.user?.role === "product_owner"
+                ? "Developer preview is active. Editing, generation, approval and export controls are hidden."
+                : "Read-only Developer access. You can review this assigned project and its backlog."}
+            </span>
+          </div>
+        )}
+
         {project.status === "failed" && project.error && (
           <div className="project-error">
             <strong>Pipeline failed</strong>
@@ -517,6 +530,7 @@ export default function Project() {
                 saveInstructionsMutation.mutate({ sectionId, text })
               }
               savingInstructions={saveInstructionsMutation.isPending}
+              readOnly={!auth.canManage}
             />
           )}
 

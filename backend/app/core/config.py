@@ -1,3 +1,6 @@
+import secrets
+
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -6,6 +9,8 @@ class Settings(BaseSettings):
 
     app_name: str = "Spec2Backlog"
     debug: bool = False
+    auth_session_secret: str = Field(default_factory=lambda: secrets.token_urlsafe(32))
+    auth_cookie_secure: bool = False
 
     database_url: str = "sqlite:///./data/dev.db"
     uploads_dir: str = "data/uploads"

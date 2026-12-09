@@ -6,3 +6,5 @@ node_modules/
 dist/
 data/
 .pytest_cache/
+venv
+spec2backlog.egg-info/

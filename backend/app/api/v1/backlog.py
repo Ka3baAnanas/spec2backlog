@@ -3,6 +3,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.v1.projects import get_project
+from app.core.auth import (
+    require_item_access,
+    require_owned_item,
+    require_owned_project,
+    require_project_access,
+)
 from app.core.db import get_db
 from app.domain.models import BacklogItem, GenerationTrace
 from app.domain.schemas import BacklogItemOut, ItemPatch, ItemRegenerate
@@ -22,7 +28,10 @@ def _get_item(db: Session, item_id: str) -> BacklogItem:
     return item
 
 
-@router.get("/projects/{project_id}/backlog")
+@router.get(
+    "/projects/{project_id}/backlog",
+    dependencies=[Depends(require_project_access)],
+)
 def get_backlog(project_id: str, db: Session = Depends(get_db)):
     get_project(db, project_id)
     items = list(
@@ -80,7 +89,11 @@ def get_backlog(project_id: str, db: Session = Depends(get_db)):
     }
 
 
-@router.patch("/items/{item_id}", response_model=BacklogItemOut)
+@router.patch(
+    "/items/{item_id}",
+    response_model=BacklogItemOut,
+    dependencies=[Depends(require_owned_item)],
+)
 def update_item(item_id: str, patch: ItemPatch, db: Session = Depends(get_db)):
     item = _get_item(db, item_id)
     try:
@@ -91,7 +104,11 @@ def update_item(item_id: str, patch: ItemPatch, db: Session = Depends(get_db)):
         raise HTTPException(400, f"invalid status: {exc}") from exc
 
 
-@router.post("/items/{item_id}/regenerate", response_model=BacklogItemOut)
+@router.post(
+    "/items/{item_id}/regenerate",
+    response_model=BacklogItemOut,
+    dependencies=[Depends(require_owned_item)],
+)
 def regenerate(item_id: str, payload: ItemRegenerate, db: Session = Depends(get_db)):
     item = _get_item(db, item_id)
     try:
@@ -102,7 +119,10 @@ def regenerate(item_id: str, payload: ItemRegenerate, db: Session = Depends(get_
         raise HTTPException(502, f"regeneration failed: {exc}") from exc
 
 
-@router.get("/items/{item_id}/trace")
+@router.get(
+    "/items/{item_id}/trace",
+    dependencies=[Depends(require_item_access)],
+)
 def item_trace(item_id: str, db: Session = Depends(get_db)):
     item = _get_item(db, item_id)
     trace = db.scalars(
@@ -130,7 +150,10 @@ def item_trace(item_id: str, db: Session = Depends(get_db)):
     }
 
 
-@router.post("/projects/{project_id}/backlog/approve")
+@router.post(
+    "/projects/{project_id}/backlog/approve",
+    dependencies=[Depends(require_owned_project)],
+)
 def approve(project_id: str, db: Session = Depends(get_db)):
     project = get_project(db, project_id)
     total = db.scalar(

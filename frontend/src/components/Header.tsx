@@ -1,17 +1,35 @@
 ﻿import { motion, useReducedMotion } from "framer-motion";
-import { Link, useLocation } from "react-router-dom";
+import { useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useAuth } from "../auth/AuthContext";
+import type { UserRole } from "../api/client";
 import { useRunStreamContext } from "../hooks/useRunStream";
 import { selectGenerationStats } from "../lib/runState";
+import { errorMessage } from "../lib/errors";
+import { useToast } from "./Toast";
 
 export function Header() {
   const location = useLocation();
+  const navigate = useNavigate();
   const reduced = useReducedMotion();
+  const auth = useAuth();
+  const toast = useToast();
+  const [menuOpen, setMenuOpen] = useState(false);
   const segments = location.pathname.split("/").filter(Boolean);
   const projectId = segments[0] === "p" ? segments[1] : undefined;
   const stream = useRunStreamContext();
   const stats = selectGenerationStats(stream.state, 0);
   const generating =
     stream.state.stages.generation.status === "active" && Boolean(stream.projectId);
+
+  const signOut = async () => {
+    try {
+      await auth.logout();
+      navigate("/login", { replace: true });
+    } catch (error) {
+      toast({ tone: "error", title: "Could not sign out", message: errorMessage(error) });
+    }
+  };
 
   return (
     <header className="site-header">
@@ -70,6 +88,58 @@ export function Header() {
             <span className="header-badge__dot" aria-hidden="true" />
             EY Cortex AI
           </span>
+          <div className="account-menu">
+            <button
+              type="button"
+              className="account-menu__trigger"
+              aria-expanded={menuOpen}
+              aria-controls="account-menu-panel"
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              <span className="account-menu__hamburger" aria-hidden="true">
+                <i /><i /><i />
+              </span>
+              <span>Account</span>
+            </button>
+            {menuOpen && (
+              <div className="account-menu__panel" id="account-menu-panel">
+                <div className="account-menu__identity">
+                  <strong>{auth.user?.email}</strong>
+                  <span>{auth.user?.role === "product_owner" ? "Product Owner account" : "Developer account"}</span>
+                </div>
+                {auth.user?.role === "product_owner" && (
+                  <label className="account-menu__preview">
+                    <span>Preview interface as</span>
+                    <select
+                      className="input"
+                      value={auth.previewRole}
+                      onChange={(event) =>
+                        auth.setPreviewRole(event.target.value as UserRole)
+                      }
+                    >
+                      <option value="product_owner">Product Owner</option>
+                      <option value="developer">Developer (view only)</option>
+                    </select>
+                  </label>
+                )}
+                {auth.user?.role === "developer" && (
+                  <p className="account-menu__read-only">Developer access · view assigned projects only</p>
+                )}
+                {auth.canManage && (
+                  <Link
+                    className="account-menu__link"
+                    to="/users"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    Manage developers and access
+                  </Link>
+                )}
+                <button type="button" className="account-menu__signout" onClick={() => void signOut()}>
+                  Sign out
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </header>

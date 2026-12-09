@@ -7,6 +7,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
+from app.core.auth import require_project_access
 from app.core.db import SessionLocal, get_db
 from app.core.events import fetch_events
 from app.domain.models import Project
@@ -14,7 +15,10 @@ from app.domain.models import Project
 router = APIRouter(prefix="/api/v1", tags=["events"])
 
 
-@router.get("/projects/{project_id}/events/history")
+@router.get(
+    "/projects/{project_id}/events/history",
+    dependencies=[Depends(require_project_access)],
+)
 def events_history(
     project_id: str,
     after: int = 0,
@@ -26,7 +30,10 @@ def events_history(
     return fetch_events(project_id, after=after, limit=limit)
 
 
-@router.get("/projects/{project_id}/events")
+@router.get(
+    "/projects/{project_id}/events",
+    dependencies=[Depends(require_project_access)],
+)
 async def stream_events(
     project_id: str,
     request: Request,
