@@ -412,7 +412,7 @@ export default function Project() {
           <div className="project-head__main">
             <div className="eyebrow">
               <span className="eyebrow__dot" aria-hidden="true" />
-              EY Cortex AI · Traceability workspace
+              Traceability workspace
             </div>
             <h1>{project.name}</h1>
             <div className="project-head__meta">

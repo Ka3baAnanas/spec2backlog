@@ -96,6 +96,12 @@ def require_product_owner(user: User = Depends(get_current_user)) -> User:
     return user
 
 
+def require_admin(user: User = Depends(get_current_user)) -> User:
+    if user.role != "admin":
+        raise HTTPException(403, "This action is restricted to Administrators.")
+    return user
+
+
 def ensure_project_access(db: Session, user: User, project_id: str) -> Project:
     project = db.get(Project, project_id)
     if not project:

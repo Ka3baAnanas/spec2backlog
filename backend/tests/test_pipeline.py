@@ -49,7 +49,7 @@ def authenticate_owner():
         db.commit()
     response = client.post(
         "/api/v1/auth/login",
-        json={"email": OWNER_EMAIL, "password": OWNER_PASSWORD, "role": "product_owner"},
+        json={"email": OWNER_EMAIL, "password": OWNER_PASSWORD},
     )
     assert response.status_code == 200, response.text
 
@@ -91,57 +91,17 @@ def _approve_and_generate(pid: str) -> dict:
     return _wait(pid)
 
 
-def test_registration_persists_account_and_starts_session():
-    signup_client = TestClient(app)
-    response = signup_client.post(
+def test_public_registration_is_disabled_and_login_needs_no_role():
+    response = TestClient(app).post(
         "/api/v1/auth/register",
         json={
-            "name": "New Product Owner",
-            "email": "new-owner@example.test",
-            "password": "new-owner-password-123",
+            "name": "Unmanaged Account",
+            "email": "unmanaged@example.test",
+            "password": "unmanaged-password-123",
             "role": "product_owner",
         },
     )
-    assert response.status_code == 201, response.text
-    assert response.json()["role"] == "product_owner"
-    assert response.json()["name"] == "New Product Owner"
-    assert signup_client.get("/api/v1/auth/me").json() == response.json()
-    assert signup_client.get("/api/v1/projects").json() == []
-
-    duplicate = TestClient(app).post(
-        "/api/v1/auth/register",
-        json={
-            "name": "Duplicate Owner",
-            "email": "NEW-OWNER@example.test",
-            "password": "another-owner-password-123",
-            "role": "product_owner",
-        },
-    )
-    assert duplicate.status_code == 409
-
-    developer_client = TestClient(app)
-    developer_signup = developer_client.post(
-        "/api/v1/auth/register",
-        json={
-            "name": "Self-registered Developer",
-            "email": "self-developer@example.test",
-            "password": "pass1234",
-            "role": "developer",
-        },
-    )
-    assert developer_signup.status_code == 201, developer_signup.text
-    assert developer_signup.json()["role"] == "developer"
-    assert developer_client.get("/api/v1/projects").json() == []
-    too_short = TestClient(app).post(
-        "/api/v1/auth/register",
-        json={
-            "name": "Short Password",
-            "email": "short-password@example.test",
-            "password": "pass123",
-            "role": "developer",
-        },
-    )
-    assert too_short.status_code == 422
+    assert response.status_code == 404
 
 
 def test_authentication_and_developer_project_access():
@@ -149,29 +109,21 @@ def test_authentication_and_developer_project_access():
     assert anonymous.get("/api/v1/auth/me").status_code == 401
     assert anonymous.get("/api/v1/projects").status_code == 401
 
-    developer_signup_client = TestClient(app)
-    created = developer_signup_client.post(
-        "/api/v1/auth/register",
-        json={
-            "name": "Demo Developer",
-            "email": "developer@example.test",
-            "password": "test-developer-password-123",
-            "role": "developer",
-        },
-    )
-    assert created.status_code == 201, created.text
-    developer = created.json()
-    assert developer["role"] == "developer"
-
     owner_id = client.get("/api/v1/auth/me").json()["id"]
     with SessionLocal() as db:
+        developer = User(
+            email="developer@example.test",
+            name="Demo Developer",
+            password_hash=hash_password("test-developer-password-123"),
+            role="developer",
+        )
         other_owner = User(
             email="second-owner@example.test",
             name="Second Owner",
             password_hash=hash_password("test-second-owner-password-123"),
             role="product_owner",
         )
-        db.add(other_owner)
+        db.add_all([developer, other_owner])
         db.flush()
         assigned = Project(name="Assigned project", owner_id=owner_id)
         unassigned = Project(name="Unassigned project", owner_id=owner_id)
@@ -182,13 +134,14 @@ def test_authentication_and_developer_project_access():
         assigned_id = assigned.id
         unassigned_id = unassigned.id
         other_owner_project_id = other_owner_project.id
+        developer_id = developer.id
 
     assignment = client.put(
         f"/api/v1/projects/{assigned_id}/developers",
-        json={"developer_ids": [developer["id"]]},
+        json={"developer_ids": [developer_id]},
     )
     assert assignment.status_code == 200, assignment.text
-    assert [user["id"] for user in assignment.json()] == [developer["id"]]
+    assert [user["id"] for user in assignment.json()] == [developer_id]
 
     developer_client = TestClient(app)
     login = developer_client.post(
@@ -196,7 +149,6 @@ def test_authentication_and_developer_project_access():
         json={
             "email": "DEVELOPER@example.test",
             "password": "test-developer-password-123",
-            "role": "developer",
         },
     )
     assert login.status_code == 200, login.text
@@ -211,16 +163,6 @@ def test_authentication_and_developer_project_access():
     assert developer_client.post(
         f"/api/v1/projects/{assigned_id}/pipeline/approve-context"
     ).status_code == 403
-    role_mismatch = developer_client.post(
-        "/api/v1/auth/login",
-        json={
-            "email": "DEVELOPER@example.test",
-            "password": "test-developer-password-123",
-            "role": "product_owner",
-        },
-    )
-    assert role_mismatch.status_code == 401
-
     assert developer_client.post("/api/v1/auth/logout").status_code == 204
     assert developer_client.get("/api/v1/auth/me").status_code == 401
 
@@ -230,7 +172,6 @@ def test_authentication_and_developer_project_access():
         json={
             "email": "second-owner@example.test",
             "password": "test-second-owner-password-123",
-            "role": "product_owner",
         },
     )
     assert owner_login.status_code == 200, owner_login.text
@@ -241,10 +182,10 @@ def test_authentication_and_developer_project_access():
     visible_developers = {
         user["id"] for user in other_owner_client.get("/api/v1/users").json()
     }
-    assert developer["id"] in visible_developers
+    assert developer_id in visible_developers
     assert other_owner_client.put(
         f"/api/v1/projects/{assigned_id}/developers",
-        json={"developer_ids": [developer["id"]]},
+        json={"developer_ids": [developer_id]},
     ).status_code == 404
 
 

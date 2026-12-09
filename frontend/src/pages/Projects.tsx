@@ -175,7 +175,7 @@ function ProjectCard({ project }: { project: Project }) {
 }
 
 export default function Projects() {
-  const { canManage, previewRole, user } = useAuth();
+  const { canManage, user } = useAuth();
   const reduced = useReducedMotion();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -244,14 +244,14 @@ export default function Projects() {
         <div className="container hero-inner">
           <div className="hero__eyebrow">
             <span aria-hidden="true" />
-            EY Cortex AI · Business analysis
+            Business analysis
           </div>
           <h1>
             From specification to <span className="accent">validated backlog</span>
           </h1>
           <p className="hero__lede">
             Upload a functional specification. We prepare the document, expose the structure and
-            links, then wait for your context approval before generating a traceable backlog.
+            links, then wait for your context approval before generating a backlog.
           </p>
           <div className="hero__meta">
             <span className="hero__meta-item">
@@ -268,60 +268,48 @@ export default function Projects() {
       </section>
 
       <div className="container">
-        {!canManage && (
-          <div className="role-notice" role="status">
-            <ShieldCheck size={17} />
-            <span>
-              {user?.role === "product_owner"
-                ? `Previewing as ${previewRole === "developer" ? "Developer" : "Product Owner"} with read-only controls.`
-                : "Developer access is read-only. You can open projects assigned to your account."}
-            </span>
+        {canManage && (
+          <div className="upload-wrap">
+            <Card className="upload-card" pad={false}>
+              <Dropzone
+                onFile={handleFile}
+                busy={upload.isPending}
+                disabled={upload.isPending}
+                busyLabel="Parsing, structuring and linking the specification…"
+              />
+              <div className="upload-card__side">
+                <div>
+                  <div className="eyebrow" style={{ marginBottom: 8 }}>
+                    <span className="eyebrow__dot" aria-hidden="true" />
+                    New analysis
+                  </div>
+                  <h2>Drop a specification to begin</h2>
+                  <p style={{ marginTop: 8 }}>
+                    Steps 1–3 run automatically. You approve the context before anything is generated.
+                  </p>
+                </div>
+
+                <div className="field">
+                  <label htmlFor="project-name">Project name (optional)</label>
+                  <input
+                    id="project-name"
+                    className="input"
+                    value={projectName}
+                    onChange={(event) => setProjectName(event.target.value)}
+                    placeholder="e.g. Payments, SEPA transfer"
+                    maxLength={120}
+                    disabled={upload.isPending}
+                  />
+                </div>
+
+                <div className="upload-card__foot">
+                  <ShieldCheck size={14} />
+                  Offline demo when no provider key is configured
+                </div>
+              </div>
+            </Card>
           </div>
         )}
-        <div className="upload-wrap">
-          <Card className="upload-card" pad={false}>
-            <Dropzone
-              onFile={handleFile}
-              busy={upload.isPending}
-              disabled={!canManage || upload.isPending}
-              busyLabel="Parsing, structuring and linking the specification…"
-              title={canManage ? undefined : "Project creation is limited to Product Owners"}
-              hint={canManage ? undefined : "Assigned projects are listed below"}
-            />
-            <div className="upload-card__side">
-              <div>
-                <div className="eyebrow" style={{ marginBottom: 8 }}>
-                  <span className="eyebrow__dot" aria-hidden="true" />
-                  New analysis
-                </div>
-                <h2>{canManage ? "Drop a specification to begin" : "Projects assigned to you"}</h2>
-                <p style={{ marginTop: 8 }}>
-                  {canManage
-                    ? "Steps 1–3 run automatically. You approve the context before anything is generated."
-                    : "A Product Owner chooses which project backlogs you can view."}
-                </p>
-              </div>
-
-              <div className="field">
-                <label htmlFor="project-name">Project name (optional)</label>
-                <input
-                  id="project-name"
-                  className="input"
-                  value={projectName}
-                  onChange={(event) => setProjectName(event.target.value)}
-                  placeholder="e.g. Payments, SEPA transfer"
-                  maxLength={120}
-                  disabled={!canManage || upload.isPending}
-                />
-              </div>
-
-              <div className="upload-card__foot">
-                <ShieldCheck size={14} />
-                Offline demo when no provider key is configured
-              </div>
-            </div>
-          </Card>
-        </div>
 
         <section className="projects-section" id="projects">
           <div className="section-head">
@@ -348,9 +336,13 @@ export default function Projects() {
             </div>
           ) : projects.length === 0 ? (
             <div className="projects-empty">
-              <UploadCloud size={26} />
-              <strong>No projects yet</strong>
-              <span>Drop a specification above to create the first analysis.</span>
+              {canManage ? <UploadCloud size={26} /> : <Folder size={26} />}
+              <strong>{canManage ? "No projects yet" : "No assigned projects yet"}</strong>
+              <span>
+                {canManage
+                  ? "Drop a specification above to create the first analysis."
+                  : "Projects assigned to you will appear here."}
+              </span>
             </div>
           ) : (
             <motion.div

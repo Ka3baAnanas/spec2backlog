@@ -25,10 +25,19 @@ excluded from the prompt.
 ## Quick start
 
 ```bash
-cp .env.example .env        # add OLLAMA_API_KEY and/or GEMINI_API_KEY; use LLM_PROVIDER=fake for offline demo
+cp .env.example .env        # configure an admin email/password and provider keys; use fake for offline demo
 make up                     # Postgres + Redis + Celery worker + Chroma + FastAPI (:8000/docs) + React (:5173)
 make test                   # end-to-end test on samples/exemple_specifications.docx
 ```
+
+On startup, the backend creates the initial Administrator account from `ADMIN_EMAIL` and
+`ADMIN_PASSWORD` when both are set. The password must be non-empty and no longer than 128
+characters. It is only used when that account is first created; changing the environment value
+does not reset it.
+Sign in with the Administrator email and password; the app detects the account role automatically.
+Choose **Manage user accounts** to create, edit, or delete Product Owner and Developer accounts.
+Deleting a Product Owner also permanently removes their owned projects and associated project data;
+Developer accounts remain, but lose access to those projects.
 
 **Fake mode is explicit**: set `LLM_PROVIDER=fake` (and optionally `EMBEDDING_PROVIDER=fake`) for the
 offline deterministic stub flow; content is clearly marked as demo. A configured real provider that is
@@ -63,14 +72,12 @@ npm install
 BACKEND_URL=http://127.0.0.1:8000 npm run dev -- --host 127.0.0.1
 ```
 
-Open `http://127.0.0.1:5173`, choose Product Owner or Developer, then select **Create account** to
-register with a name, email and password of at least 8 characters. New Product Owners can create and
-manage their own projects; Developers register independently and see only projects assigned to
-them. Use the three-line Account menu to select which existing Developers may view each owned project.
-Choosing a role at sign-in does
-not override the registered role, and the temporary role preview changes only the interface. Keep
-the same backend environment variables when restarting the server so local sessions and data remain
-consistent.
+Open `http://127.0.0.1:5173` and sign in with the Administrator credentials from the root `.env`.
+Use the Account menu’s **Manage user accounts** page to create Product Owner and Developer accounts.
+Users sign in with their email and password; their role is determined by their account. Product
+Owners can create and manage projects, then use **Manage developers and access** to select which
+Developers may view each owned project. Keep the same backend environment variables when restarting
+the server so local sessions and data remain consistent.
 
 ## Docs
 

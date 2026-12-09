@@ -18,6 +18,7 @@ from app.api.v1 import (
     versions,
 )
 from app.api.v1 import settings as settings_api
+from app.core.bootstrap import ensure_admin_account
 from app.core.config import settings
 from app.core.db import Base, engine
 from app.core.jobs import recover_stale_runs
@@ -32,6 +33,7 @@ ensure_postgres_project_owner_column(engine)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    ensure_admin_account()
     recover_stale_runs()
     yield
 

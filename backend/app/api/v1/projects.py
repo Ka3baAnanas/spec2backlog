@@ -14,23 +14,10 @@ from app.core.auth import (
 from app.core.config import settings
 from app.core.db import get_db
 from app.core.events import emit
-from app.domain.models import (
-    BacklogItem,
-    ContextPack,
-    Document,
-    GenerationTrace,
-    GlossaryTerm,
-    Link,
-    Project,
-    ProjectAccess,
-    Question,
-    ReviewEvent,
-    Section,
-    User,
-)
+from app.domain.models import Project, ProjectAccess, User
 from app.domain.schemas import ProjectOut
 from app.modules.ingestion.service import prepare_project
-from app.modules.knowledge.service import clear_knowledge
+from app.modules.project_deletion import cleanup_project_artifacts, delete_project_records
 
 router = APIRouter(prefix="/api/v1", tags=["projects"])
 
@@ -130,28 +117,7 @@ def read_project(project_id: str, db: Session = Depends(get_db)):
 )
 def delete_project(project_id: str, db: Session = Depends(get_db)):
     project = get_project(db, project_id)
-    documents = db.scalars(
-        select(Document).where(Document.project_id == project_id)
-    ).all()
-    for model in (
-        Link,
-        GlossaryTerm,
-        ContextPack,
-        BacklogItem,
-        Question,
-        GenerationTrace,
-        ReviewEvent,
-        Section,
-        Document,
-    ):
-        db.query(model).filter(model.project_id == project_id).delete(synchronize_session=False)
-    db.query(ProjectAccess).filter(ProjectAccess.project_id == project_id).delete(
-        synchronize_session=False
-    )
-    db.delete(project)
+    document_paths = delete_project_records(db, project)
     db.commit()
-    clear_knowledge(project_id)
-    for document in documents:
-        if document.path:
-            Path(document.path).unlink(missing_ok=True)
+    cleanup_project_artifacts(project_id, document_paths)
     return {"deleted": True, "id": project_id}

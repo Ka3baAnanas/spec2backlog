@@ -7,8 +7,7 @@ type AuthContextValue = {
   isLoading: boolean;
   previewRole: UserRole;
   canManage: boolean;
-  login: (email: string, password: string, role: UserRole) => Promise<void>;
-  register: (name: string, email: string, password: string, role: UserRole) => Promise<void>;
+  login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   setPreviewRole: (role: UserRole) => void;
 };
@@ -33,27 +32,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const user = authQuery.data ?? null;
 
   const login = useCallback(
-    async (email: string, password: string, role: UserRole) => {
-      const signedInUser = await api.login(email, password, role);
+    async (email: string, password: string) => {
+      const signedInUser = await api.login(email, password);
       queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "auth" });
       queryClient.setQueryData(["auth"], signedInUser);
-      const signedInRole = signedInUser.role;
+      const signedInRole: UserRole =
+        signedInUser.role === "developer" ? "developer" : "product_owner";
       setPreviewRoleState(signedInRole);
       if (typeof sessionStorage !== "undefined") {
         sessionStorage.setItem(PREVIEW_ROLE_KEY, signedInRole);
-      }
-    },
-    [queryClient],
-  );
-
-  const register = useCallback(
-    async (name: string, email: string, password: string, role: UserRole) => {
-      const signedInUser = await api.register(name, email, password, role);
-      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "auth" });
-      queryClient.setQueryData(["auth"], signedInUser);
-      setPreviewRoleState(signedInUser.role);
-      if (typeof sessionStorage !== "undefined") {
-        sessionStorage.setItem(PREVIEW_ROLE_KEY, signedInUser.role);
       }
     },
     [queryClient],
@@ -80,14 +67,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       user,
       isLoading: authQuery.isLoading,
-      previewRole: user?.role === "developer" ? "developer" : previewRole,
+      previewRole:
+        user?.role === "developer"
+          ? "developer"
+          : user?.role === "admin"
+            ? "product_owner"
+            : previewRole,
       canManage: user?.role === "product_owner" && previewRole === "product_owner",
       login,
-      register,
       logout,
       setPreviewRole,
     }),
-    [user, authQuery.isLoading, previewRole, login, register, logout, setPreviewRole],
+    [user, authQuery.isLoading, previewRole, login, logout, setPreviewRole],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

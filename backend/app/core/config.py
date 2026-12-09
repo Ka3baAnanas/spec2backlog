@@ -1,16 +1,21 @@
 import secrets
+from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ROOT_ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=ROOT_ENV_FILE, extra="ignore")
 
     app_name: str = "Spec2Backlog"
     debug: bool = False
     auth_session_secret: str = Field(default_factory=lambda: secrets.token_urlsafe(32))
     auth_cookie_secure: bool = False
+    admin_email: str = ""
+    admin_password: SecretStr = SecretStr("")
 
     database_url: str = "sqlite:///./data/dev.db"
     uploads_dir: str = "data/uploads"
