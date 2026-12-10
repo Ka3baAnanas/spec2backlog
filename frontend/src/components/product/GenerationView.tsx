@@ -24,11 +24,13 @@ export function GenerationView({
   state,
   retrying,
   onRetry,
+  readOnly,
 }: {
   sections: Section[];
   state: RunState;
   retrying: boolean;
   onRetry: () => void;
+  readOnly: boolean;
 }) {
   const reduced = useReducedMotion();
   const leaves = sections.filter((section) => section.role === "requirement" && section.is_leaf);
@@ -132,7 +134,7 @@ export function GenerationView({
         })}
       </div>
 
-      {generationDone && stats.failed > 0 && (
+      {!readOnly && generationDone && stats.failed > 0 && (
         <div className="generation__failed card card--pad">
           <span className="generation__failed-icon" aria-hidden="true">
             <AlertTriangle size={18} />

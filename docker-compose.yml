@@ -16,24 +16,19 @@ services:
     ports: ["8001:8000"]
   backend:
     build: ./backend
-    env_file: .env
+    env_file: ./backend/.env
     depends_on: [db, chroma, redis]
     volumes: ["./backend:/app", "./data:/data"]
     ports: ["8000:8000"]
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
   celery-worker:
     build: ./backend
-    env_file: .env
+    env_file: ./backend/.env
     depends_on: [db, chroma, redis]
     volumes: ["./backend:/app", "./data:/data"]
     command: celery -A app.core.celery_app:celery_app worker --loglevel=info --concurrency=2 --queues=generation
   frontend:
-    image: node:22
-    working_dir: /web
-    volumes: ["./frontend:/web"]
-    ports: ["5173:5173"]
-    environment:
-      BACKEND_URL: http://backend:8000
-    command: sh -c "npm install && npm run dev -- --host"
+    build: ./frontend
+    ports: ["5173:80"]
     depends_on: [backend]
 volumes: {pgdata: {}, chromadata: {}}

@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.v1.projects import get_project
+from app.core.auth import require_owned_project, require_project_access
 from app.core.db import get_db
 from app.core.events import emit
 from app.core.jobs import get_run, start_generation
@@ -14,7 +15,10 @@ from app.modules.ingestion.service import prepare_project
 router = APIRouter(prefix="/api/v1", tags=["pipeline"])
 
 
-@router.post("/projects/{project_id}/pipeline/prepare")
+@router.post(
+    "/projects/{project_id}/pipeline/prepare",
+    dependencies=[Depends(require_owned_project)],
+)
 def prepare(project_id: str, db: Session = Depends(get_db)):
     project = get_project(db, project_id)
     document = db.scalars(
@@ -34,7 +38,10 @@ def prepare(project_id: str, db: Session = Depends(get_db)):
     return result
 
 
-@router.post("/projects/{project_id}/pipeline/approve-context")
+@router.post(
+    "/projects/{project_id}/pipeline/approve-context",
+    dependencies=[Depends(require_owned_project)],
+)
 def approve_context(project_id: str, db: Session = Depends(get_db)):
     project = get_project(db, project_id)
     if project.context_approved:
@@ -53,7 +60,10 @@ def approve_context(project_id: str, db: Session = Depends(get_db)):
     return {"project_id": project_id, "context_approved": True, "status": project.status}
 
 
-@router.post("/projects/{project_id}/pipeline/generate")
+@router.post(
+    "/projects/{project_id}/pipeline/generate",
+    dependencies=[Depends(require_owned_project)],
+)
 def generate(project_id: str, db: Session = Depends(get_db)):
     project = get_project(db, project_id)
     if not project.context_approved:
@@ -73,7 +83,10 @@ def generate(project_id: str, db: Session = Depends(get_db)):
     return start_generation(project_id, only_failed=False)
 
 
-@router.post("/projects/{project_id}/pipeline/retry-failed")
+@router.post(
+    "/projects/{project_id}/pipeline/retry-failed",
+    dependencies=[Depends(require_owned_project)],
+)
 def retry_failed(project_id: str, db: Session = Depends(get_db)):
     project = get_project(db, project_id)
     if not project.context_approved:
@@ -99,7 +112,10 @@ def retry_failed(project_id: str, db: Session = Depends(get_db)):
     return start_generation(project_id, resume=True)
 
 
-@router.post("/projects/{project_id}/pipeline/recover")
+@router.post(
+    "/projects/{project_id}/pipeline/recover",
+    dependencies=[Depends(require_owned_project)],
+)
 def recover(project_id: str, db: Session = Depends(get_db)):
     project = get_project(db, project_id)
     if project.status != "generating":
@@ -117,7 +133,10 @@ def recover(project_id: str, db: Session = Depends(get_db)):
     return start_generation(project_id, resume=True)
 
 
-@router.get("/projects/{project_id}/pipeline/status")
+@router.get(
+    "/projects/{project_id}/pipeline/status",
+    dependencies=[Depends(require_project_access)],
+)
 def pipeline_status(project_id: str, db: Session = Depends(get_db)):
     project = get_project(db, project_id)
     counts = {

@@ -1,16 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "spec2backlog"
 version = "0.2.0"
 requires-python = ">=3.11"
 dependencies = [
   "fastapi>=0.115", "uvicorn[standard]", "pydantic>=2.7", "pydantic-settings",
-  "sqlalchemy>=2.0", "psycopg[binary]>=3.2", "alembic", "python-multipart",
+  "sqlalchemy>=2.0", "psycopg[binary]>=3.2", "python-multipart",
   "python-docx", "pdfplumber", "chromadb-client", "httpx", "openpyxl",
   "celery[redis]>=5.4",
 ]
 [project.optional-dependencies]
-dev = ["pytest", "ruff", "httpx"]
-ocr = ["docling"]
+dev = ["pytest", "ruff"]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 [tool.ruff]
@@ -18,3 +25,4 @@ line-length = 100
 
 [tool.ruff.lint.per-file-ignores]
 "app/api/v1/*.py" = ["B008"]  # FastAPI Depends/Form/File live in argument defaults
+"app/core/auth.py" = ["B008"]  # FastAPI auth dependencies use Depends in argument defaults

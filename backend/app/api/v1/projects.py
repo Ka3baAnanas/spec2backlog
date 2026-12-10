@@ -5,24 +5,19 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.auth import (
+    get_current_user,
+    require_owned_project,
+    require_product_owner,
+    require_project_access,
+)
 from app.core.config import settings
 from app.core.db import get_db
 from app.core.events import emit
-from app.domain.models import (
-    BacklogItem,
-    ContextPack,
-    Document,
-    GenerationTrace,
-    GlossaryTerm,
-    Link,
-    Project,
-    Question,
-    ReviewEvent,
-    Section,
-)
+from app.domain.models import Project, ProjectAccess, User
 from app.domain.schemas import ProjectOut
 from app.modules.ingestion.service import prepare_project
-from app.modules.knowledge.service import clear_knowledge
+from app.modules.project_deletion import cleanup_project_artifacts, delete_project_records
 
 router = APIRouter(prefix="/api/v1", tags=["projects"])
 
@@ -43,18 +38,26 @@ def health():
     return {"ok": True}
 
 
-@router.post("/projects", response_model=ProjectOut)
+@router.post(
+    "/projects",
+    response_model=ProjectOut,
+)
 async def create_project(
     name: str = Form(""),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
+    owner: User = Depends(require_product_owner),
 ):
     filename = file.filename or "specification"
     suffix = Path(filename).suffix.lower()
     if suffix not in (".docx", ".pdf"):
         raise HTTPException(415, "Unsupported file type; expected .docx or .pdf")
 
-    project = Project(name=name.strip() or Path(filename).stem, status="uploaded")
+    project = Project(
+        name=name.strip() or Path(filename).stem,
+        status="uploaded",
+        owner_id=owner.id,
+    )
     db.add(project)
     db.commit()
     db.refresh(project)
@@ -88,37 +91,33 @@ async def create_project(
 
 
 @router.get("/projects", response_model=list[ProjectOut])
-def list_projects(db: Session = Depends(get_db)):
-    return db.scalars(select(Project).order_by(Project.created_at.desc())).all()
+def list_projects(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    query = select(Project).order_by(Project.created_at.desc())
+    if user.role == "product_owner":
+        query = query.where(Project.owner_id == user.id)
+    else:
+        query = query.join(ProjectAccess, ProjectAccess.project_id == Project.id).where(
+            ProjectAccess.user_id == user.id
+        )
+    return db.scalars(query).all()
 
 
-@router.get("/projects/{project_id}", response_model=ProjectOut)
+@router.get(
+    "/projects/{project_id}",
+    response_model=ProjectOut,
+    dependencies=[Depends(require_project_access)],
+)
 def read_project(project_id: str, db: Session = Depends(get_db)):
     return get_project(db, project_id)
 
 
-@router.delete("/projects/{project_id}")
+@router.delete(
+    "/projects/{project_id}",
+    dependencies=[Depends(require_owned_project)],
+)
 def delete_project(project_id: str, db: Session = Depends(get_db)):
     project = get_project(db, project_id)
-    documents = db.scalars(
-        select(Document).where(Document.project_id == project_id)
-    ).all()
-    for model in (
-        Link,
-        GlossaryTerm,
-        ContextPack,
-        BacklogItem,
-        Question,
-        GenerationTrace,
-        ReviewEvent,
-        Section,
-        Document,
-    ):
-        db.query(model).filter(model.project_id == project_id).delete(synchronize_session=False)
-    db.delete(project)
+    document_paths = delete_project_records(db, project)
     db.commit()
-    clear_knowledge(project_id)
-    for document in documents:
-        if document.path:
-            Path(document.path).unlink(missing_ok=True)
+    cleanup_project_artifacts(project_id, document_paths)
     return {"deleted": True, "id": project_id}

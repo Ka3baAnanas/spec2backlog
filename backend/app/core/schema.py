@@ -1,22 +1,25 @@
 """Small, safe schema guard for local SQLite databases.
 
-The project does not ship migrations yet. During development a DB file can survive
-a code change and be missing newly added tables or columns. For SQLite only we back
-up that stale file and let create_all() build a fresh schema. PostgreSQL is left alone.
+The project does not ship a general migration system yet. During development, SQLite
+databases with an outdated schema are backed up before create_all() builds a fresh schema.
+PostgreSQL receives the project-owner column upgrade needed by account-based access.
 """
 import logging
 import sqlite3
 from pathlib import Path
 
-from sqlalchemy.engine import make_url
+from sqlalchemy import inspect, text
+from sqlalchemy.engine import Engine, make_url
 
 logger = logging.getLogger(__name__)
 
 EXPECTED_COLUMNS: dict[str, set[str]] = {
     "projects": {
-        "id", "name", "status", "error", "checklist", "context_approved",
+        "id", "owner_id", "name", "status", "error", "checklist", "context_approved",
         "created_at", "updated_at",
     },
+    "users": {"id", "name", "email", "password_hash", "role", "is_active", "created_at"},
+    "project_access": {"user_id", "project_id"},
     "documents": {"id", "project_id", "version", "filename", "path", "stats", "warnings",
                   "checklist", "created_at"},
     "sections": {
@@ -93,3 +96,21 @@ def prepare_sqlite_schema(database_url: str) -> Path | None:
 
     logger.warning("Old SQLite schema moved to %s; a fresh dev database will be created", backup)
     return backup
+
+
+def ensure_postgres_project_owner_column(engine: Engine) -> None:
+    if engine.dialect.name != "postgresql":
+        return
+    inspector = inspect(engine)
+    if "projects" not in inspector.get_table_names():
+        return
+    columns = {column["name"] for column in inspector.get_columns("projects")}
+    if "owner_id" in columns:
+        return
+    with engine.begin() as connection:
+        connection.execute(
+            text("ALTER TABLE projects ADD COLUMN owner_id VARCHAR(32) REFERENCES users(id)")
+        )
+        connection.execute(
+            text("CREATE INDEX IF NOT EXISTS ix_projects_owner_id ON projects (owner_id)")
+        )

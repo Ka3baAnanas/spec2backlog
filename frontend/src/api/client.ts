@@ -1,5 +1,18 @@
 ﻿export type Checklist = { found: string[]; missing: string[] };
 
+export type UserRole = "product_owner" | "developer";
+export type AuthRole = UserRole | "admin";
+export type AuthUser = {
+  id: string;
+  name: string;
+  email: string;
+  role: AuthRole;
+  assigned_project_ids: string[];
+};
+
+export type ManagedUser = Omit<AuthUser, "role"> & { role: UserRole };
+export type Developer = AuthUser;
+
 export type Project = {
   id: string;
   name: string;
@@ -290,9 +303,53 @@ async function json<T>(response: Response): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-const B = "/api/v1";
+const B = import.meta.env.VITE_API_BASE_URL || "/api/v1";
 
 export const api = {
+  currentUser: (): Promise<AuthUser> => fetch(`${B}/auth/me`).then((r) => json(r)),
+  login: (email: string, password: string): Promise<AuthUser> =>
+    fetch(`${B}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    }).then((r) => json(r)),
+  createManagedUser: (account: {
+    email: string;
+    role: UserRole;
+  }): Promise<ManagedUser> =>
+    fetch(`${B}/admin/users`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(account),
+    }).then((r) => json(r)),
+  managedUsers: (): Promise<ManagedUser[]> =>
+    fetch(`${B}/admin/users`).then((r) => json(r)),
+  updateManagedUser: (
+    userId: string,
+    account: { role: UserRole },
+  ): Promise<ManagedUser> =>
+    fetch(`${B}/admin/users/${encodeURIComponent(userId)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(account),
+    }).then((r) => json(r)),
+  deleteManagedUser: async (userId: string): Promise<void> => {
+    const response = await fetch(`${B}/admin/users/${encodeURIComponent(userId)}`, {
+      method: "DELETE",
+    });
+    if (!response.ok) throw new Error(await serverError(response));
+  },
+  logout: async (): Promise<void> => {
+    const response = await fetch(`${B}/auth/logout`, { method: "POST" });
+    if (!response.ok) throw new Error(await serverError(response));
+  },
+  developers: (): Promise<Developer[]> => fetch(`${B}/users`).then((r) => json(r)),
+  setProjectDevelopers: (projectId: string, developerIds: string[]): Promise<Developer[]> =>
+    fetch(`${B}/projects/${projectId}/developers`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ developer_ids: developerIds }),
+    }).then((r) => json(r)),
   projects: (): Promise<Project[]> => fetch(`${B}/projects`).then((r) => json(r)),
   project: (id: string): Promise<Project> => fetch(`${B}/projects/${id}`).then((r) => json(r)),
   upload: (name: string, file: File): Promise<Project> => {

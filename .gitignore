@@ -1,8 +1,13 @@
 __pycache__/
 *.pyc
 .env
+!frontend/.env
 .venv/
 node_modules/
 dist/
 data/
 .pytest_cache/
+.ruff_cache/
+.vite/
+venv
+spec2backlog.egg-info/

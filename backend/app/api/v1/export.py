@@ -3,6 +3,7 @@ from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.api.v1.projects import get_project
+from app.core.auth import require_owned_project, require_project_access
 from app.core.db import get_db
 from app.core.events import emit
 from app.modules.export.azure_devops import export_azure_devops
@@ -16,13 +17,19 @@ from app.modules.export.word import to_docx
 router = APIRouter(prefix="/api/v1", tags=["export"])
 
 
-@router.get("/projects/{project_id}/coverage")
+@router.get(
+    "/projects/{project_id}/coverage",
+    dependencies=[Depends(require_project_access)],
+)
 def get_coverage(project_id: str, db: Session = Depends(get_db)):
     project = get_project(db, project_id)
     return matrix(db, project)
 
 
-@router.get("/projects/{project_id}/export")
+@router.get(
+    "/projects/{project_id}/export",
+    dependencies=[Depends(require_owned_project)],
+)
 def export_backlog(
     project_id: str,
     export_format: str = Query("xlsx", alias="format"),
