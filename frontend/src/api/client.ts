@@ -303,7 +303,7 @@ async function json<T>(response: Response): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-const B = "/api/v1";
+const B = import.meta.env.VITE_API_BASE_URL || "/api/v1";
 
 export const api = {
   currentUser: (): Promise<AuthUser> => fetch(`${B}/auth/me`).then((r) => json(r)),
