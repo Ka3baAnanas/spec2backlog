@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     auth_cookie_secure: bool = False
     admin_email: str = ""
     admin_password: SecretStr = SecretStr("")
+    mail_service_owner: str = ""
+    mail_service_password: SecretStr = SecretStr("")
 
     database_url: str = "sqlite:///./data/dev.db"
     uploads_dir: str = "data/uploads"

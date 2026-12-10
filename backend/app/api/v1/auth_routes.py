@@ -23,6 +23,12 @@ from app.core.auth import (
 )
 from app.core.config import settings
 from app.core.db import get_db
+from app.core.email import (
+    MailDeliveryError,
+    MailServiceNotConfigured,
+    generate_temporary_password,
+    send_account_password,
+)
 from app.domain.models import Project, ProjectAccess, User
 from app.modules.project_deletion import cleanup_project_artifacts, delete_project_records
 
@@ -84,15 +90,30 @@ def create_account(
     if db.scalar(select(User.id).where(User.email == email)):
         raise HTTPException(409, "An account with this email already exists.")
 
+    password = generate_temporary_password()
     user = User(
         name=email.partition("@")[0][:120],
         email=email,
-        password_hash=hash_password(payload.password),
+        password_hash=hash_password(password),
         role=payload.role,
     )
     db.add(user)
     try:
+        db.flush()
+        send_account_password(email, password)
         db.commit()
+    except MailServiceNotConfigured as exc:
+        db.rollback()
+        raise HTTPException(
+            503,
+            "Email delivery is not configured; no account was created.",
+        ) from exc
+    except MailDeliveryError as exc:
+        db.rollback()
+        raise HTTPException(
+            502,
+            "Could not email the account password; no account was created.",
+        ) from exc
     except IntegrityError as exc:
         db.rollback()
         if db.scalar(select(User.id).where(User.email == email)):
@@ -125,12 +146,6 @@ def update_account(
     user = db.get(User, user_id)
     if not user or user.role not in {"product_owner", "developer"}:
         raise HTTPException(404, "account not found")
-    try:
-        email = normalize_email(payload.email)
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    if db.scalar(select(User.id).where(User.email == email, User.id != user.id)):
-        raise HTTPException(409, "An account with this email already exists.")
     if user.role == "product_owner" and payload.role == "developer":
         owned_project_id = db.scalar(
             select(Project.id).where(Project.owner_id == user.id).limit(1)
@@ -142,18 +157,8 @@ def update_account(
             )
     if user.role != payload.role:
         db.execute(delete(ProjectAccess).where(ProjectAccess.user_id == user.id))
-    user.email = email
-    user.name = email.partition("@")[0][:120]
     user.role = payload.role
-    if payload.password:
-        user.password_hash = hash_password(payload.password)
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        if db.scalar(select(User.id).where(User.email == email, User.id != user.id)):
-            raise HTTPException(409, "An account with this email already exists.") from exc
-        raise
+    db.commit()
     db.refresh(user)
     return serialize_user(db, user)
 

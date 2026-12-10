@@ -32,7 +32,7 @@ export default function Login() {
       <div className="auth-shell">
         <section className="auth-story" aria-label="Spec2Backlog">
           <div className="auth-brand">
-            <img src="/ey-logo-light.svg" alt="EY" />
+            <img src="/ey-logo-dark.svg" alt="EY" />
             <span>CORTEX AI</span>
           </div>
           <div className="auth-story__copy">

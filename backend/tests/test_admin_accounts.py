@@ -8,6 +8,7 @@ from app.core.auth import hash_password, verify_password
 from app.core.bootstrap import ensure_admin_account
 from app.core.config import settings
 from app.core.db import SessionLocal
+from app.core.email import MailServiceNotConfigured
 from app.domain.models import (
     BacklogItem,
     ContextPack,
@@ -30,6 +31,11 @@ def test_admin_bootstrap_and_account_creation(monkeypatch):
     suffix = uuid4().hex
     admin_email = f"admin-{suffix}@example.test"
     admin_password = f"secure-admin-password-{suffix}"
+    sent_passwords = {}
+    monkeypatch.setattr(
+        "app.api.v1.auth_routes.send_account_password",
+        lambda email, password: sent_passwords.__setitem__(email, password),
+    )
     monkeypatch.setattr(settings, "admin_email", admin_email)
     monkeypatch.setattr(settings, "admin_password", SecretStr(admin_password))
 
@@ -53,13 +59,23 @@ def test_admin_bootstrap_and_account_creation(monkeypatch):
             email = f"{role}-{suffix}@example.test"
             response = admin_client.post(
                 "/api/v1/admin/users",
-                json={"email": email.upper(), "password": "created-account-password", "role": role},
+                json={"email": email.upper(), "role": role},
             )
             assert response.status_code == 201, response.text
             assert response.json()["email"] == email
             assert response.json()["role"] == role
             assert "password" not in response.json()
             created_accounts[role] = response.json()
+            with TestClient(app) as account_client:
+                account_login = account_client.post(
+                    "/api/v1/auth/login",
+                    json={"email": email, "password": sent_passwords[email]},
+                )
+                assert account_login.status_code == 200
+            with SessionLocal() as db:
+                created_user = db.get(User, response.json()["id"])
+                assert created_user is not None
+                assert verify_password(sent_passwords[email], created_user.password_hash)
 
         assert {
             account["id"] for account in admin_client.get("/api/v1/admin/users").json()
@@ -69,32 +85,39 @@ def test_admin_bootstrap_and_account_creation(monkeypatch):
             "/api/v1/admin/users",
             json={
                 "email": f"PRODUCT_OWNER-{suffix}@example.test",
-                "password": "another-account-password",
                 "role": "product_owner",
             },
         )
         assert duplicate.status_code == 409
 
         developer = created_accounts["developer"]
-        updated_email = f"updated-{suffix}@example.test"
         updated = admin_client.put(
             f"/api/v1/admin/users/{developer['id']}",
+            json={"role": "product_owner"},
+        )
+        assert updated.status_code == 200, updated.text
+        assert updated.json()["email"] == developer["email"]
+        assert updated.json()["role"] == "product_owner"
+
+        rejected_credentials_update = admin_client.put(
+            f"/api/v1/admin/users/{developer['id']}",
             json={
-                "email": updated_email,
+                "email": f"updated-{suffix}@example.test",
                 "password": "updated-account-password",
                 "role": "product_owner",
             },
         )
-        assert updated.status_code == 200, updated.text
-        assert updated.json()["email"] == updated_email
-        assert updated.json()["role"] == "product_owner"
-
-        updated_login = admin_client.post(
-            "/api/v1/auth/login",
-            json={"email": updated_email, "password": "updated-account-password"},
-        )
-        assert updated_login.status_code == 200
-        assert updated_login.json()["role"] == "product_owner"
+        assert rejected_credentials_update.status_code == 422
+        with TestClient(app) as account_client:
+            updated_login = account_client.post(
+                "/api/v1/auth/login",
+                json={
+                    "email": developer["email"],
+                    "password": sent_passwords[developer["email"]],
+                },
+            )
+            assert updated_login.status_code == 200
+            assert updated_login.json()["role"] == "product_owner"
 
         admin_login = admin_client.post(
             "/api/v1/auth/login",
@@ -112,7 +135,7 @@ def test_admin_bootstrap_and_account_creation(monkeypatch):
             db.commit()
         blocked_role_change = admin_client.put(
             f"/api/v1/admin/users/{owner['id']}",
-            json={"email": owner["email"], "role": "developer"},
+            json={"role": "developer"},
         )
         assert blocked_role_change.status_code == 409
         assert admin_client.delete(f"/api/v1/admin/users/{owner['id']}").status_code == 204
@@ -122,6 +145,10 @@ def test_deleting_product_owner_removes_owned_project_data(monkeypatch, tmp_path
     suffix = uuid4().hex
     admin_email = f"admin-{suffix}@example.test"
     admin_password = f"secure-admin-password-{suffix}"
+    monkeypatch.setattr(
+        "app.api.v1.auth_routes.send_account_password",
+        lambda _email, _password: None,
+    )
     monkeypatch.setattr(settings, "admin_email", admin_email)
     monkeypatch.setattr(settings, "admin_password", SecretStr(admin_password))
 
@@ -142,7 +169,6 @@ def test_deleting_product_owner_removes_owned_project_data(monkeypatch, tmp_path
             "/api/v1/admin/users",
             json={
                 "email": f"owner-{suffix}@example.test",
-                "password": "owner-password-123",
                 "role": "product_owner",
             },
         )
@@ -150,7 +176,6 @@ def test_deleting_product_owner_removes_owned_project_data(monkeypatch, tmp_path
             "/api/v1/admin/users",
             json={
                 "email": f"developer-{suffix}@example.test",
-                "password": "developer-password-123",
                 "role": "developer",
             },
         )
@@ -228,7 +253,6 @@ def test_admin_account_creation_requires_admin_and_registration_cannot_create_ad
     anonymous = TestClient(app)
     payload = {
         "email": "new-user@example.test",
-        "password": "created-account-password",
         "role": "developer",
     }
     assert anonymous.post("/api/v1/admin/users", json=payload).status_code == 401
@@ -263,6 +287,34 @@ def test_admin_account_creation_requires_admin_and_registration_cannot_create_ad
         },
     )
     assert registration.status_code == 404
+
+
+def test_account_is_not_created_when_email_is_not_configured(monkeypatch):
+    suffix = uuid4().hex
+    admin_email = f"admin-{suffix}@example.test"
+    monkeypatch.setattr(settings, "admin_email", admin_email)
+    monkeypatch.setattr(settings, "admin_password", SecretStr("secure-admin-password"))
+
+    def email_not_configured(_email, _password):
+        raise MailServiceNotConfigured
+
+    monkeypatch.setattr("app.api.v1.auth_routes.send_account_password", email_not_configured)
+
+    with TestClient(app) as client:
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"email": admin_email, "password": "secure-admin-password"},
+        )
+        assert login.status_code == 200
+        account_email = f"user-{suffix}@example.test"
+        response = client.post(
+            "/api/v1/admin/users",
+            json={"email": account_email, "role": "developer"},
+        )
+        assert response.status_code == 503
+
+    with SessionLocal() as db:
+        assert db.scalar(select(User.id).where(User.email == account_email)) is None
 
 
 def test_admin_bootstrap_accepts_short_password(monkeypatch):

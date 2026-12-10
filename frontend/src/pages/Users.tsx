@@ -140,24 +140,15 @@ function AdminUserRow({
   user: ManagedUser;
   saving: boolean;
   deleting: boolean;
-  onSave: (account: { email: string; password?: string; role: UserRole }) => void;
+  onSave: (account: { role: UserRole }) => void;
   onDelete: () => void;
 }) {
-  const [email, setEmail] = useState(user.email);
-  const [password, setPassword] = useState("");
   const [role, setRole] = useState<UserRole>(user.role);
   const [deleteConfirmationOpen, setDeleteConfirmationOpen] = useState(false);
 
   useEffect(() => {
-    setEmail(user.email);
-    setPassword("");
     setRole(user.role);
-  }, [user.email, user.role]);
-
-  const changed =
-    email.trim().toLowerCase() !== user.email ||
-    password.length > 0 ||
-    role !== user.role;
+  }, [user.role]);
 
   return (
     <Card className="admin-account-row" pad>
@@ -169,37 +160,9 @@ function AdminUserRow({
         className="admin-user-form"
         onSubmit={(event) => {
           event.preventDefault();
-          onSave({
-            email: email.trim(),
-            password: password || undefined,
-            role,
-          });
+          onSave({ role });
         }}
       >
-        <label className="field">
-          <span>Email</span>
-          <input
-            className="input"
-            type="email"
-            autoComplete="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            required
-            maxLength={254}
-          />
-        </label>
-        <label className="field">
-          <span>New password (leave blank to keep current)</span>
-          <input
-            className="input"
-            type="password"
-            autoComplete="new-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            minLength={8}
-            maxLength={128}
-          />
-        </label>
         <label className="field">
           <span>User type</span>
           <select
@@ -216,8 +179,8 @@ function AdminUserRow({
           </select>
         </label>
         <div className="admin-user-form__actions">
-          <Button type="submit" size="sm" variant="primary" disabled={!changed} loading={saving}>
-            Save changes
+          <Button type="submit" size="sm" variant="primary" disabled={role === user.role} loading={saving}>
+            Save user type
           </Button>
           <Button
             type="button"
@@ -302,7 +265,6 @@ export default function Users() {
   const toast = useToast();
   const queryClient = useQueryClient();
   const [accountEmail, setAccountEmail] = useState("");
-  const [accountPassword, setAccountPassword] = useState("");
   const [accountRole, setAccountRole] = useState<UserRole>("product_owner");
   const [selectedAccountId, setSelectedAccountId] = useState("");
   const [accountSearch, setAccountSearch] = useState("");
@@ -340,17 +302,17 @@ export default function Users() {
     onSuccess: (user) => {
       toast({
         tone: "success",
-        title: "Account created",
-        message: `${user.email} can now sign in as a ${
+        title: "Email sent successfully",
+        message: `A generated password was emailed to ${user.email}. They can sign in as a ${
           user.role === "product_owner"
             ? "Product Owner"
             : user.role === "developer"
               ? "Developer"
               : "Administrator"
         }.`,
+        duration: 6000,
       });
       setAccountEmail("");
-      setAccountPassword("");
       setSelectedAccountId(user.id);
       setAccountSearch("");
       void queryClient.invalidateQueries({ queryKey: ["admin-users"] });
@@ -365,7 +327,7 @@ export default function Users() {
       account,
     }: {
       userId: string;
-      account: { email: string; password?: string; role: UserRole };
+      account: { role: UserRole };
     }) => api.updateManagedUser(userId, account),
     onSuccess: (user) => {
       toast({ tone: "success", title: "Account updated", message: `${user.email} was updated.` });
@@ -412,7 +374,7 @@ export default function Users() {
             <div className="section-head">
               <div>
                 <h2 className="section-title">Create account</h2>
-                <p>Accounts can sign in as soon as they are created.</p>
+                <p>A generated password is emailed to the new account.</p>
               </div>
             </div>
             <Card className="admin-account-card" pad>
@@ -422,7 +384,6 @@ export default function Users() {
                   event.preventDefault();
                   createAccount.mutate({
                     email: accountEmail.trim(),
-                    password: accountPassword,
                     role: accountRole,
                   });
                 }}
@@ -437,19 +398,6 @@ export default function Users() {
                     onChange={(event) => setAccountEmail(event.target.value)}
                     required
                     maxLength={254}
-                  />
-                </label>
-                <label className="field">
-                  <span>Password (8+ characters)</span>
-                  <input
-                    className="input"
-                    type="password"
-                    autoComplete="new-password"
-                    value={accountPassword}
-                    onChange={(event) => setAccountPassword(event.target.value)}
-                    required
-                    minLength={8}
-                    maxLength={128}
                   />
                 </label>
                 <label className="field">
@@ -481,7 +429,7 @@ export default function Users() {
             <div className="section-head">
               <div>
                 <h2 className="section-title">Existing accounts</h2>
-                <p>Change an account’s email, password, or user type.</p>
+                <p>Change an account’s user type, or delete it and its associated data.</p>
               </div>
               <Chip tone="outline">{managedUsers.length} accounts</Chip>
             </div>

@@ -315,7 +315,6 @@ export const api = {
     }).then((r) => json(r)),
   createManagedUser: (account: {
     email: string;
-    password: string;
     role: UserRole;
   }): Promise<ManagedUser> =>
     fetch(`${B}/admin/users`, {
@@ -327,7 +326,7 @@ export const api = {
     fetch(`${B}/admin/users`).then((r) => json(r)),
   updateManagedUser: (
     userId: string,
-    account: { email: string; password?: string; role: UserRole },
+    account: { role: UserRole },
   ): Promise<ManagedUser> =>
     fetch(`${B}/admin/users/${encodeURIComponent(userId)}`, {
       method: "PUT",

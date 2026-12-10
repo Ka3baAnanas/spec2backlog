@@ -34,8 +34,13 @@ On startup, the backend creates the initial Administrator account from `ADMIN_EM
 `ADMIN_PASSWORD` when both are set. The password must be non-empty and no longer than 128
 characters. It is only used when that account is first created; changing the environment value
 does not reset it.
+To let Administrators create accounts by email, configure `MAIL_SERVICE_OWNER` and
+`MAIL_SERVICE_PASSWORD` in `.env` with a Gmail address and its Google App Password. A random
+temporary password is sent to the new account's email; account creation fails if email delivery
+isn't configured or the message can't be sent.
 Sign in with the Administrator email and password; the app detects the account role automatically.
-Choose **Manage user accounts** to create, edit, or delete Product Owner and Developer accounts.
+Choose **Manage user accounts** to create accounts, change their user type, or delete accounts and
+their associated data. Email addresses and passwords cannot be changed from this page.
 Deleting a Product Owner also permanently removes their owned projects and associated project data;
 Developer accounts remain, but lose access to those projects.
 
